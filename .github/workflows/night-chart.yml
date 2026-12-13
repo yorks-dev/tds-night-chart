@@ -1,0 +1,77 @@
+name: night-chart-watcher
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      run_minutes:
+        description: "Minutes to watch"
+        default: "330"
+      selftest:
+        description: "Run the agent on the fake chart instead (no submit)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write   # lets each run start the next one (GitHub cron is unreliable on new repos)
+
+# One watcher at a time; the next scheduled run waits in the queue, so coverage is continuous.
+concurrency:
+  group: night-chart
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Note start time
+        run: echo "JOB_START=$(date -u +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install browser and agent
+        run: |
+          pip install --quiet playwright requests pandas numpy
+          python -m playwright install --with-deps chromium
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Watch for the chart
+        env:
+          EXAM_EMAIL: ${{ secrets.EXAM_EMAIL }}
+          QUIZ_SIGN: ${{ secrets.QUIZ_SIGN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+          RUN_MINUTES: ${{ github.event.inputs.run_minutes || '330' }}
+          SELFTEST: ${{ github.event.inputs.selftest || 'false' }}
+        run: |
+          # With an Anthropic key the watcher runs Claude Code; otherwise agent.py uses AI Pipe
+          # (OpenAI / Gemini models, tried in the order of the AGENT_MODELS repo variable if set).
+          if [ -n "${{ vars.AGENT_MODELS }}" ]; then export AGENT_MODELS="${{ vars.AGENT_MODELS }}"; fi
+          git config user.name "night-chart-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python watcher.py
+
+      - name: Start the next watcher run
+        if: always() && github.event.inputs.selftest != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          close=$(date -u -d '2026-12-20T18:30:00Z' +%s)
+          if [ -f work/stop ]; then echo "Not chaining: $(cat work/stop)"; exit 0; fi
+          if [ "$(date -u +%s)" -ge "$close" ]; then echo "GA6 has closed; not chaining"; exit 0; fi
+          # If this run ended early (crash), wait so runs start at most every 15 minutes.
+          elapsed=$(( $(date -u +%s) - JOB_START ))
+          if [ "$elapsed" -lt 900 ]; then sleep $(( 900 - elapsed )); fi
+          gh workflow run night-chart.yml --ref main -f run_minutes=330
+          echo "Started the next watcher run"

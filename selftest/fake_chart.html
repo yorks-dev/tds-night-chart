@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Practice chart</title>
+<style>body{font-family:sans-serif} #tip{position:absolute;background:#222;color:#fff;padding:4px 8px;display:none;border-radius:4px}</style>
+</head><body>
+<h2>Daily revenue</h2>
+<p>Assignment: <b id="aid"></b></p>
+<p>Hover each point to see the exact revenue.</p>
+<svg id="c" width="760" height="320"></svg>
+<div id="tip"></div>
+<script>
+// values are encoded so they are not plain text in the page
+const blob = "W1sxLDQ4MjE3XSxbMiw1MTAzM10sWzMsNDc3NjBdLFs0LDYyMDk5XSxbNSw1ODQ0MV0sWzYsNjY4MDJdLFs3LDU5OTE1XSxbOCw3MTIwNF0sWzksNjgzMzddLFsxMCw3NTQ5MF1d";
+const k = 137;
+const rows = JSON.parse(atob(blob)).map(([d, v]) => ["D" + String(d).padStart(2, "0"), v * 3 + k]);
+document.getElementById("aid").textContent = "PRAC-" + (k * 31);
+const svg = document.getElementById("c"), tip = document.getElementById("tip");
+const max = Math.max(...rows.map(r => r[1])) * 1.1;
+rows.forEach(([code, v], i) => {
+  const x = 50 + i * 70, y = 300 - (v / max) * 280;
+  const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", 6); c.setAttribute("fill", "#36c");
+  c.addEventListener("mouseenter", e => { tip.style.display = "block"; tip.style.left = e.pageX + 10 + "px"; tip.style.top = e.pageY + "px"; tip.textContent = code + ": $" + v.toLocaleString("en-US"); });
+  c.addEventListener("mouseleave", () => tip.style.display = "none");
+  svg.appendChild(c);
+  const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  t.setAttribute("x", x - 12); t.setAttribute("y", 316); t.textContent = code; svg.appendChild(t);
+});
+</script></body></html>
