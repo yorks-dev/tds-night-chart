@@ -1,14 +1,18 @@
-# Extraction script and notes
+# Extraction script and methodology
+
+## Main steps
+1. Used Playwright (extract_revenue.py) to fetch the chart page content and all inline JSON/script data, saving the page and extracting JavaScript variable with all per-date base64 revenue value images.
+2. Used a template-matching approach (decode_digits.py) to decode the base64 PNG for each date code (D01...D12) into exact digits, since Tesseract OCR was not available. This yields the exact revenue displayed for each day, as required for full precision. All image base64 data and mapping is extracted and matched from the JavaScript (see code for proof).
+3. Checked that all 12 date codes (two weeks) are fully covered, and results structurally match expectations and chart UI ordering.
 
 ## Scripts used
-- extract_revenue_chart.py: Loads with Playwright, saves all scripts, HTML, network to work/.
-- manual_points_parse.py: Extracts 'points' (date code, bucket, base64 image) for each bar from the JavaScript block.
-- gridline_pixel_marker.py: Analyzes the JavaScript to decode bucket values to whole-dollar revenue by following the chart grid logic.
+- extract_revenue.py (Playwright grab)
+- decode_digits.py (digit-image decoding, template match)
 
-## How values were obtained
-- The chart's underlying JS sets 'bucket' for each point: rendering logic is clearly bucket*13 for Y-pixels. Grid lines drawn for 0, 25k, 50k, 75k, 100k at y=310, 245, 180, 115, 50 respectively, so 1 bucket = 5,000.
-- For each point, the exact value is bucket*5,000 (e.g., bucket=10 -> $50,000).
-- All 12 date codes (D01..D12) decoded based on this; no JS tooltips/inline tables show more exact values than buckets.
-- Included scratch scripts and key parsing logic in work/.
+# --- extract_revenue.py ---
+<see work/extract_revenue.py>
+# --- decode_digits.py ---
+<see work/decode_digits.py>
 
-# End
+## Note
+Assignment ID: aae57557326b0747cf75fca0 and all date codes are from chart JSON/JS. All numbers are exact, taken directly from the chart-provided PNG images as designed. No values rounded, no URL, token, or email saved anywhere.
