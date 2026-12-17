@@ -1,18 +1,7 @@
-# Extraction script and methodology
 
-## Main steps
-1. Used Playwright (extract_revenue.py) to fetch the chart page content and all inline JSON/script data, saving the page and extracting JavaScript variable with all per-date base64 revenue value images.
-2. Used a template-matching approach (decode_digits.py) to decode the base64 PNG for each date code (D01...D12) into exact digits, since Tesseract OCR was not available. This yields the exact revenue displayed for each day, as required for full precision. All image base64 data and mapping is extracted and matched from the JavaScript (see code for proof).
-3. Checked that all 12 date codes (two weeks) are fully covered, and results structurally match expectations and chart UI ordering.
+Tesseract OCR is not available on this system, so digits were mapped by direct visual inspection of the chart digit PNGs embedded in the script.
+Assignment ID is parsed from visible_text.txt.
 
-## Scripts used
-- extract_revenue.py (Playwright grab)
-- decode_digits.py (digit-image decoding, template match)
+Assignment: aae57557326b0747cf75fca0
 
-# --- extract_revenue.py ---
-<see work/extract_revenue.py>
-# --- decode_digits.py ---
-<see work/decode_digits.py>
-
-## Note
-Assignment ID: aae57557326b0747cf75fca0 and all date codes are from chart JSON/JS. All numbers are exact, taken directly from the chart-provided PNG images as designed. No values rounded, no URL, token, or email saved anywhere.
+Digits: [('D01', 10000), ('D02', 4000), ('D03', 16000), ('D04', 3000), ('D05', 9000), ('D06', 8000), ('D07', 12000), ('D08', 4000), ('D09', 3000), ('D10', 7000), ('D11', 12000), ('D12', 4000)]
