@@ -136,8 +136,23 @@ def publish(attempt):
     return f"https://github.com/{REPO}/blob/{sha}/report.json"
 
 
+def parse_deadline(d):
+    """The API sends the deadline as epoch milliseconds (an int); also accept seconds or an ISO string."""
+    try:
+        if isinstance(d, (int, float)) and not isinstance(d, bool):
+            return d / 1000 if d > 1e11 else float(d)
+        if isinstance(d, str) and d.strip():
+            s = d.strip()
+            if s.replace(".", "", 1).isdigit():
+                return parse_deadline(float(s))
+            return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        pass
+    return time.time() + 1800
+
+
 def handle_open_chart(st):
-    deadline = datetime.fromisoformat(st["deadline"].replace("Z", "+00:00")).timestamp() if st.get("deadline") else time.time() + 1800
+    deadline = parse_deadline(st.get("deadline"))
     chart_url = f"{BASE}/questionData?{params()}"
     feedback = ""
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -207,7 +222,10 @@ def main():
             return
         if st.get("active"):
             log("CHART OPEN, deadline", st.get("deadline"))
-            handle_open_chart(st)
+            try:
+                handle_open_chart(st)
+            except Exception as e:  # never let one bad attempt end the run; try again on the next poll
+                log("chart handling crashed:", type(e).__name__, str(e).replace(SIGN, "***").replace(EMAIL, "***")[:300])
         else:
             log("no chart; best score", st.get("score"))
         time.sleep(POLL_SECONDS)
