@@ -1,7 +1,52 @@
+How these values were extracted (bar chart, two weeks, values shown as images)
 
-Tesseract OCR is not available on this system, so digits were mapped by direct visual inspection of the chart digit PNGs embedded in the script.
-Assignment ID is parsed from visible_text.txt.
+Page behaviour
+- The chart page (URL in the CHART_URL environment variable; never print it) shows the assignment ID in its text.
+- A <select> switches between "Week 1" (D01-D06) and "Week 2" (D07-D12). Changing it redraws a <canvas> bar chart
+  and replaces the row of date buttons.
+- Clicking a date button shows "Dnn . USD" followed by an <img> (96x33 PNG) with the exact value drawn in a pixel font.
+  The value is not present as text anywhere in the page, so it has to be read from the image.
 
-Assignment: aae57557326b0747cf75fca0
+Steps another agent can follow
+1. Open CHART_URL in a browser (Playwright Chromium works). Read the assignment ID from the page text.
+2. For each option of the <select> (set selectedIndex, dispatch a "change" event, wait about 1 s):
+   for each <button> in the page: click it, wait about 1 s, then take the <img> element.
+3. Read the 5-digit number in each image. To make the reading exact:
+   - draw the image on a canvas, mark pixels darker than 128 as ink;
+   - split it into glyphs at blank columns; each glyph is one digit;
+   - identical glyph bitmaps are the same digit. Across the 12 images there are exactly 10 distinct glyphs,
+     one per digit 0-9, so reading each glyph once (by eye or OCR) fixes every value.
+4. Cross-check each value against its bar height on the 0-100k axis.
 
-Digits: [('D01', 10000), ('D02', 4000), ('D03', 16000), ('D04', 3000), ('D05', 9000), ('D06', 8000), ('D07', 12000), ('D08', 4000), ('D09', 3000), ('D10', 7000), ('D11', 12000), ('D12', 4000)]
+Script (Python + Playwright) that collects the glyph pattern of every date
+
+    import os, json
+    from playwright.sync_api import sync_playwright
+
+    JS = """
+    () => { const im = document.querySelector('img'); const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      const p = x.getImageData(0, 0, c.width, c.height).data; const cols = [];
+      for (let i = 0; i < c.width; i++) { let s = ''; for (let j = 0; j < c.height; j++) {
+        const k = (j * c.width + i) * 4; s += (p[k] < 128 && p[k + 3] > 128) ? '1' : '0'; } cols.push(s); }
+      const gs = []; let cur = [];
+      for (const s of cols) { if (s.includes('1')) cur.push(s); else if (cur.length) { gs.push(cur.join('|')); cur = []; } }
+      if (cur.length) gs.push(cur.join('|')); return gs; }
+    """
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page()
+        page.goto(os.environ["CHART_URL"]); page.wait_for_timeout(2000)
+        out = {}
+        for week in range(page.locator("select option").count()):
+            page.eval_on_selector("select", "(s, i) => { s.selectedIndex = i; s.dispatchEvent(new Event('change', {bubbles: true})); }", week)
+            page.wait_for_timeout(1200)
+            for code in page.locator("button").all_inner_texts():
+                page.get_by_role("button", name=code, exact=True).click(); page.wait_for_timeout(1300)
+                out[code] = page.evaluate(JS)
+        json.dump(out, open("work/glyphs.json", "w"))
+    # Then map each distinct glyph to its digit (read once from a screenshot of the image) and join the digits.
+
+Result of this run
+- Glyph classes found: 10. Readings: D01 38600, D02 67717, D03 86898, D04 14275, D05 26190, D06 73598,
+  D07 80146, D08 46642, D09 10331, D10 54059, D11 38960, D12 34171.
+- Bar heights agree with every value (for example D03 is the tallest bar in week 1, D09 the shortest in week 2).
